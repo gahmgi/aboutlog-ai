@@ -87,6 +87,12 @@ test("도구 이름: 연결 주소의 호스트로 찾고, 연결된 것을 먼�
   assert.deepEqual(findWorknotePrefixes(list), ["mcp__worknote__", "mcp__claude_ai_Wokr_Note__"]);
   assert.equal(prefixFromName("claude.ai GA대시보드"), "mcp__claude_ai_GA__");
   assert.deepEqual(findWorknotePrefixes("claude.ai Notion: https://mcp.notion.com/mcp"), []);
+  // 2026-11-26: 새 대표 주소 aboutlog.app 도 같은 서버로 찾는다
+  const renamed = [
+    "claude.ai About Log: https://aboutlog.app/mcp - ✔ Connected",
+    "aboutlog: https://aboutlog.app/mcp (HTTP) - ! Needs authentication",
+  ].join("\n");
+  assert.deepEqual(findWorknotePrefixes(renamed), ["mcp__claude_ai_About_Log__", "mcp__aboutlog__"]);
 });
 
 test("extractJson: 설명·코드펜스가 섞여도 JSON 을 꺼낸다", () => {

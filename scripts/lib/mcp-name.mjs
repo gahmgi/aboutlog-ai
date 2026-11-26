@@ -4,7 +4,8 @@
 // 이름은 사람이 마음대로 붙이므로 **주소의 호스트**로 찾는다.
 // claude.ai 이름의 변환 규칙: 공백 → _, 그 밖의 영숫자·_·- 아닌 글자는 빠진다(「GA대시보드」 → mcp__claude_ai_GA__, 실측).
 
-export const WORKNOTE_HOSTS = ["magical-elf-49e5b5.netlify.app"];
+// 2026-11-26: 대표 주소가 aboutlog.app 으로 바뀌었다. 옛 Netlify 주소도 계속 열린다.
+export const WORKNOTE_HOSTS = ["aboutlog.app", "magical-elf-49e5b5.netlify.app"];
 
 export function prefixFromName(name) {
   const clean = (s) => s.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9_-]/g, "");
