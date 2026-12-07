@@ -26,7 +26,7 @@ function readStdin(timeoutMs = 800) {
 }
 
 async function main() {
-  if (process.env.WORKNOTE_AI_COLLECTOR) return;            // 수집기가 띄운 claude 안이다
+  if (process.env.ABOUTLOG_AI_COLLECTOR || process.env.WORKNOTE_AI_COLLECTOR) return;            // 수집기가 띄운 claude 안이다
   const event = process.argv[2];
   let data = {};
   try { data = JSON.parse(await readStdin()); } catch { data = {}; }

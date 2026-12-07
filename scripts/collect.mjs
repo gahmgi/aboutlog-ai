@@ -59,7 +59,7 @@ function fetchSettings(prefix, ctx) {
 // ---------- 세션 찾기 ----------
 
 function projectsDir() {
-  return process.env.WORKNOTE_AI_PROJECTS || join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
+  return process.env.ABOUTLOG_AI_PROJECTS || process.env.WORKNOTE_AI_PROJECTS || join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
 }
 
 function listTranscripts(sinceYmd) {
@@ -193,10 +193,21 @@ export async function main() {
       const cacheOk = state.settingsCache && Date.now() - state.settingsCache.at < SETTINGS_TTL_MS && trigger !== "manual";
       if (cacheOk) settings = state.settingsCache.settings;
       else {
-        const got = fetchSettings(prefix, ctx);
+        let got = fetchSettings(prefix, ctx);
+        if (got.error && state.prefix) {
+          // 기억해 둔 도구 이름이 낡았을 수 있다. 커넥터 이름이 바뀌면(WokrNote → About Log) 옛 이름은
+          // 「없는 도구」가 아니라 「권한 없음」으로 거절돼, 오류 글로는 가려낼 수 없다(2026-12-05~07 실측).
+          // 그래서 실패하면 이름을 새로 찾아 한 번 더 해 본다.
+          delete state.prefix;
+          const fresh = worknotePrefix(state, dir);
+          if (fresh && fresh !== prefix) {
+            log(`도구 이름이 바뀜: ${prefix} → ${fresh}`, dir);
+            prefix = fresh;
+            got = fetchSettings(prefix, ctx);
+          }
+        }
         if (got.error) {
           log(`설정 읽기 실패: ${got.error}`, dir);
-          if (/not found|No such tool|unknown/i.test(got.error)) delete state.prefix; // 도구 이름이 바뀌었으면 다음에 다시 찾는다
           saveState(state, dir);
           return;
         }

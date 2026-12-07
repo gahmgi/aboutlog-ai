@@ -104,3 +104,39 @@ test("extractJson: 설명·코드펜스가 섞여도 JSON 을 꺼낸다", () => 
 test("seoulYmd", () => {
   assert.equal(seoulYmd("2026-11-11T15:00:00Z"), "2026-11-12");
 });
+
+// 0.2.0 — 앱 안 세션(PATH 가 짧다)에서도 claude 를 찾는다 · 이름 바꿈에 따른 상태 폴더 옮기기
+import { unixBinDirs, childPath } from "../scripts/lib/claude.mjs";
+import { stateDir } from "../scripts/lib/state.mjs";
+import { mkdtempSync, mkdirSync as mk, writeFileSync as wf, existsSync as ex, readFileSync as rf } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as j } from "node:path";
+
+test("unixBinDirs: PATH 가 짧아도 ~/.local/bin 을 먼저 본다", () => {
+  const dirs = unixBinDirs({ PATH: "/usr/bin:/bin" }, "/Users/x");
+  assert.equal(dirs[0], "/Users/x/.local/bin");
+  assert.ok(dirs.includes("/opt/homebrew/bin"));
+  assert.ok(dirs.includes("/usr/bin"));
+});
+
+test("childPath: 자식 PATH 에 지금 node 폴더와 기존 PATH 가 함께 든다", { skip: process.platform === "win32" }, () => {
+  const p = childPath({ PATH: "/usr/bin:/bin" }, "/opt/x/claude").split(":");
+  assert.ok(p.includes("/opt/x"));
+  assert.ok(p.includes("/usr/bin"));
+  assert.equal(new Set(p).size, p.length);
+});
+
+test("stateDir: 지정한 폴더(ABOUTLOG_AI_HOME · 옛 WORKNOTE_AI_HOME)를 그대로 쓴다", () => {
+  assert.equal(stateDir({ ABOUTLOG_AI_HOME: "/a" }), "/a");
+  assert.equal(stateDir({ WORKNOTE_AI_HOME: "/b" }), "/b");
+});
+
+test("stateDir: 옛 worknote-ai 폴더를 aboutlog-ai 로 옮긴다(리눅스 경로로 시험)", { skip: process.platform !== "linux" }, () => {
+  const base = mkdtempSync(j(tmpdir(), "al-"));
+  mk(j(base, "worknote-ai"));
+  wf(j(base, "worknote-ai", "state.json"), "{\"files\":{}}");
+  const d = stateDir({ XDG_STATE_HOME: base });
+  assert.equal(d, j(base, "aboutlog-ai"));
+  assert.ok(!ex(j(base, "worknote-ai")));
+  assert.equal(rf(j(d, "state.json"), "utf8"), "{\"files\":{}}");
+});

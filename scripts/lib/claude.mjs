@@ -2,7 +2,7 @@
 //
 // 왜 셸을 거치지 않는가: 윈도우의 `claude` 는 claude.cmd 라서 셸로 부르면 빈 인자("")·따옴표가 깨진다.
 // 그래서 실제 실행 파일을 찾아 직접 부른다. npm 설치는 claude.cmd 옆 node_modules/…/bin/claude.exe,
-// 기본 설치는 claude.exe(윈도우) · claude(맥) 하나다. WORKNOTE_AI_CLAUDE 로 직접 지정할 수도 있다.
+// 기본 설치는 claude.exe(윈도우) · claude(맥) 하나다. ABOUTLOG_AI_CLAUDE(옛 이름 WORKNOTE_AI_CLAUDE)로 직접 지정할 수도 있다.
 //
 // 자기 자신 제외(설계 문서 B): 이 호출이 다시 수집되면 끝없이 돈다. 세 겹으로 막는다.
 //   ① --no-session-persistence  기록 파일을 남기지 않는다
@@ -12,13 +12,35 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join, delimiter } from "node:path";
+import { join, delimiter, dirname } from "node:path";
+import { homedir } from "node:os";
+
+// 맥·리눅스에서 claude 가 흔히 있는 곳. 앱(블레이버스 허브 등)이 띄운 세션은 PATH 가
+// /usr/bin:/bin:/usr/sbin:/sbin 뿐이라 PATH 만 믿으면 찾지 못한다(2026-12-07 실측).
+export function unixBinDirs(env = process.env, home = homedir()) {
+  return [join(home, ".local", "bin"), join(home, ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin",
+    ...String(env.PATH || "").split(delimiter).filter(Boolean)];
+}
+
+// 자식 claude 에 넘길 PATH — 이 node 와 claude 가 있는 곳을 앞에 붙인다(claude 가 node·git 을 부를 때를 위해).
+export function childPath(env = process.env, bin = null) {
+  if (process.platform === "win32") return env.PATH || env.Path || "";
+  const extra = [dirname(process.execPath), bin && bin.includes("/") ? dirname(bin) : null, ...unixBinDirs({ PATH: "" })];
+  return [...new Set([...extra.filter(Boolean), ...String(env.PATH || "").split(delimiter).filter(Boolean)])].join(delimiter);
+}
 
 let cached = null;
 export function resolveClaude(env = process.env) {
   if (cached) return cached;
-  if (env.WORKNOTE_AI_CLAUDE) return (cached = env.WORKNOTE_AI_CLAUDE);
-  if (process.platform !== "win32") return (cached = "claude");
+  const own = env.ABOUTLOG_AI_CLAUDE || env.WORKNOTE_AI_CLAUDE;
+  if (own) return (cached = own);
+  if (process.platform !== "win32") {
+    for (const dir of unixBinDirs(env)) {
+      const p = join(dir, "claude");
+      if (existsSync(p)) return (cached = p);
+    }
+    return (cached = "claude");
+  }
   for (const dir of String(env.PATH || env.Path || "").split(delimiter).filter(Boolean)) {
     const exe = join(dir, "claude.exe");
     if (existsSync(exe)) return (cached = exe);
@@ -31,9 +53,11 @@ export function resolveClaude(env = process.env) {
 }
 
 function run(args, { input, cwd, timeoutMs = 240_000 } = {}) {
-  const r = spawnSync(resolveClaude(), args, {
+  const bin = resolveClaude();
+  const r = spawnSync(bin, args, {
     input, cwd, encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, WORKNOTE_AI_COLLECTOR: "1" },
+    // 옛 이름 표식도 함께 둔다 — 옛 플러그인이 남아 있는 기기에서도 이 호출을 다시 수집하지 않게.
+    env: { ...process.env, PATH: childPath(process.env, bin), ABOUTLOG_AI_COLLECTOR: "1", WORKNOTE_AI_COLLECTOR: "1" },
   });
   if (r.error) return { error: r.error.message };
   if (r.status !== 0) return { error: `claude 종료 코드 ${r.status}: ${(r.stderr || r.stdout || "").slice(0, 300)}` };

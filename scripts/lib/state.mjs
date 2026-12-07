@@ -1,16 +1,29 @@
 // 상태 파일 · 잠금 · 로그. 저장소 밖, 사용자 폴더에만 둔다.
-//   윈도우  %LOCALAPPDATA%\worknote-ai\      맥  ~/Library/Application Support/worknote-ai/
-// 토큰·비밀번호는 여기 없다 — 워크노트 인증은 Claude Code 가 들고 있는 커넥터(OAuth)를 그대로 쓴다.
+//   윈도우  %LOCALAPPDATA%\aboutlog-ai\      맥  ~/Library/Application Support/aboutlog-ai/
+// 토큰·비밀번호는 여기 없다 — About Log 인증은 Claude Code 가 들고 있는 커넥터(OAuth)를 그대로 쓴다.
 
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, statSync, appendFileSync, openSync, closeSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
+function baseDir(env) {
+  if (process.platform === "win32") return env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
+  return env.XDG_STATE_HOME || join(homedir(), ".local", "state");
+}
+
+// 0.2.0 에서 이름이 worknote-ai → aboutlog-ai 로 바뀌었다. 옛 폴더가 있고 새 폴더가 없으면 통째로 옮긴다
+// (이미 보낸 세션 기록을 이어받아야 같은 세션을 두 번 보내지 않는다).
 export function stateDir(env = process.env) {
-  if (env.WORKNOTE_AI_HOME) return env.WORKNOTE_AI_HOME;
-  if (process.platform === "win32") return join(env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "worknote-ai");
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "worknote-ai");
-  return join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "worknote-ai");
+  const own = env.ABOUTLOG_AI_HOME || env.WORKNOTE_AI_HOME;
+  if (own) return own;
+  const base = baseDir(env);
+  const dir = join(base, "aboutlog-ai");
+  const old = join(base, "worknote-ai");
+  if (!existsSync(dir) && existsSync(old)) {
+    try { renameSync(old, dir); } catch { /* 옮기지 못하면 새 폴더에서 시작한다 */ }
+  }
+  return dir;
 }
 
 export function ensureDir(dir = stateDir()) {
